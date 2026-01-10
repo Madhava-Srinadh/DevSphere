@@ -37,6 +37,14 @@ const userSchema = new mongoose.Schema(
         }
       },
     },
+    dailyRequestCount: {
+      type: Number,
+      default: 0,
+    },
+    lastRequestDate: {
+      type: Date,
+      default: null,
+    },
     age: {
       type: Number,
       min: 18,

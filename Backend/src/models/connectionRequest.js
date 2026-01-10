@@ -15,30 +15,30 @@ const connectionRequestSchema = new mongoose.Schema(
     status: {
       type: String,
       required: true,
-      enum: {
-        values: ["ignored", "interested", "accepted", "rejected"],
-        message: `{VALUE} is incorrect status type`,
-      },
+      enum: ["ignored", "interested", "accepted", "rejected"],
+    },
+
+    // 🔥 NEW (safe defaults)
+    requestType: {
+      type: String,
+      enum: ["normal", "premium"],
+      default: "normal",
+    },
+    purpose: {
+      type: String,
+      default: "",
     },
   },
   { timestamps: true }
 );
 
-
 connectionRequestSchema.index({ fromUserId: 1, toUserId: 1 });
 
 connectionRequestSchema.pre("save", function (next) {
-  const connectionRequest = this;
-  // Check if the fromUserId is same as toUserId
-  if (connectionRequest.fromUserId.equals(connectionRequest.toUserId)) {
+  if (this.fromUserId.equals(this.toUserId)) {
     throw new Error("Cannot send connection request to yourself!");
   }
   next();
 });
 
-const ConnectionRequestModel = new mongoose.model(
-  "ConnectionRequest",
-  connectionRequestSchema
-);
-
-module.exports = ConnectionRequestModel;
+module.exports = mongoose.model("ConnectionRequest", connectionRequestSchema);

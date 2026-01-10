@@ -1,5 +1,3 @@
-// models/payment.js
-
 const mongoose = require("mongoose");
 
 const paymentSchema = new mongoose.Schema(
@@ -9,39 +7,30 @@ const paymentSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
-    paymentId: {
-      // This will store the actual Razorpay payment ID (e.g., 'pay_xxxxxxxxxxxxxx')
-      type: String,
-    },
+    paymentId: String,
     orderId: {
-      // This is the Razorpay Order ID (e.g., 'order_xxxxxxxxxxxxxx')
       type: String,
       required: true,
-      unique: true, // Ensure order IDs are unique in your DB
+      unique: true,
     },
     status: {
       type: String,
       required: true,
     },
-    amount: {
-      type: Number,
-      required: true,
-    },
-    currency: {
-      type: String,
-      required: true,
-    },
-    receipt: {
-      type: String,
-      required: true,
-    },
+    amount: Number,
+    currency: String,
+    receipt: String,
     notes: {
-      // It's good to keep these flexible or define them clearly
-      firstName: { type: String },
-      lastName: { type: String },
-      emailId: { type: String },
-      membershipType: { type: String }, // e.g., "silver", "gold"
-      upgradeFrom: { type: String }, // For upgrade payments, e.g., "silver"
+      firstName: String,
+      lastName: String,
+      emailId: String,
+      membershipType: String,
+      upgradeFrom: String,
+
+      // 🔥 premium request metadata
+      requestType: String,
+      toUserId: String,
+      purpose: String,
     },
   },
   { timestamps: true }

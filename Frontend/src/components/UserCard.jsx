@@ -1,136 +1,259 @@
-// src/components/UserCard.jsx
-
 import { useState } from "react";
 import axios from "axios";
 import { BASE_URL } from "../utils/constants";
-import { useDispatch } from "react-redux";
-import { removeUserFromFeed, resetFeed } from "../utils/feedSlice";
 import { useNavigate } from "react-router-dom";
-import { removeUser as removeAuthUser } from "../utils/userSlice";
+import { useDispatch } from "react-redux";
+import { removeUserFromFeed } from "../utils/feedSlice";
 
-const UserCard = ({ user }) => {
-  // Destructure user properties
-  const { _id, firstName, lastName, photoUrl, age, gender, about, skills } = user || {};
-  const dispatch = useDispatch();
+const UserCard = ({ user, isSearch = false, setSearchResults }) => {
+  const {
+    _id,
+    firstName,
+    lastName,
+    photoUrl,
+    about,
+    skills,
+    connectionStatus: initialStatus = "none",
+    requestId,
+  } = user;
+
   const navigate = useNavigate();
+  const dispatch = useDispatch();
 
-  // Separate loading states for each button
-  const [loadingIgnore, setLoadingIgnore] = useState(false);
-  const [loadingInterested, setLoadingInterested] = useState(false);
-  const [actionError, setActionError] = useState(null);
+  const [connectionStatus, setConnectionStatus] = useState(initialStatus);
+  const [loading, setLoading] = useState(false);
 
-  if (!user) return null;
+  // 🔥 Premium modal state
+  const [showPremiumModal, setShowPremiumModal] = useState(false);
+  const [purpose, setPurpose] = useState("");
 
-  const handleSendRequest = async (status, userId) => {
-    setActionError(null);
-    if (status === "ignored") {
-      setLoadingIgnore(true);
-    } else {
-      setLoadingInterested(true);
-    }
+  // ---------------- REMOVE HELPERS ----------------
+  const removeFromSearch = () => {
+    if (!setSearchResults) return;
+    setSearchResults((prev) => prev.filter((u) => u._id !== _id));
+  };
+
+  const removeEverywhere = () => {
+    removeFromSearch();
+    dispatch(removeUserFromFeed(_id));
+  };
+
+  // ---------------- NORMAL REQUEST ----------------
+  const sendRequest = async (status) => {
+    if (loading) return;
+    setLoading(true);
 
     try {
       await axios.post(
-        `${BASE_URL}/request/send/${status}/${userId}`,
+        `${BASE_URL}/request/send/${status}/${_id}`,
         {},
         { withCredentials: true }
       );
-      dispatch(removeUserFromFeed(userId));
-    } catch (err) {
-      console.error(`Error sending ${status} request:`, err);
-      setActionError("Failed to send request. Please try again.");
 
-      if (axios.isAxiosError(err) && err.response?.status === 401) {
-        dispatch(removeAuthUser());
-        dispatch(resetFeed());
-        localStorage.removeItem("authToken");
-        navigate("/login");
+      if (status === "ignored" || status === "interested") {
+        removeEverywhere();
       }
+    } catch (err) {
+      console.error("Send request failed", err);
     } finally {
-      if (status === "ignored") {
-        setLoadingIgnore(false);
-      } else {
-        setLoadingInterested(false);
-      }
+      setLoading(false);
+    }
+  };
+
+  // ---------------- PREMIUM REQUEST ----------------
+  const sendPremiumRequest = async () => {
+    if (!purpose.trim()) {
+      alert("Please enter purpose");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await axios.post(
+        `${BASE_URL}/payment/request`,
+        { toUserId: _id, purpose },
+        { withCredentials: true }
+      );
+
+      const { amount, currency, orderId, keyId } = res.data;
+
+      const options = {
+        key: keyId,
+        amount,
+        currency,
+        name: "DevConnect",
+        description: "Premium Connection Request",
+        order_id: orderId,
+        handler: () => {
+          // webhook handles DB
+          removeEverywhere();
+        },
+        theme: { color: "#7c3aed" },
+      };
+
+      new window.Razorpay(options).open();
+      setShowPremiumModal(false);
+      setPurpose("");
+    } catch (err) {
+      console.error("Premium request failed", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ---------------- ACCEPT / REJECT ----------------
+  const acceptRequest = async () => {
+    if (loading) return;
+    setLoading(true);
+
+    try {
+      await axios.post(
+        `${BASE_URL}/request/respond/accepted/${requestId}`,
+        {},
+        { withCredentials: true }
+      );
+      setConnectionStatus("connected");
+    } catch (err) {
+      console.error("Accept failed", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const rejectRequest = async () => {
+    if (loading) return;
+    setLoading(true);
+
+    try {
+      await axios.post(
+        `${BASE_URL}/request/respond/rejected/${requestId}`,
+        {},
+        { withCredentials: true }
+      );
+      removeEverywhere();
+    } catch (err) {
+      console.error("Reject failed", err);
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="p-8 max-w-md mx-auto bg-gray-800 rounded-xl shadow-2xl my-10 text-white border border-gray-700">
-      {/* Avatar and Name */}
+    <div className="p-6 max-w-md bg-gray-800 text-white rounded-xl shadow-lg border border-gray-700">
       <div className="flex flex-col items-center">
-        <div className="w-32 h-32 rounded-full overflow-hidden ring-4 ring-purple-500 ring-offset-base-100 ring-offset-2 shadow-lg mb-4">
-          <img
-            src={photoUrl || "https://via.placeholder.com/160x160?text=Profile+Image"}
-            alt={`${firstName}'s profile`}
-            className="object-cover w-full h-full"
-          />
-        </div>
-        <h2 className="text-3xl font-extrabold mb-1 text-purple-400">
+        <img
+          src={photoUrl || "https://via.placeholder.com/150"}
+          alt={firstName}
+          className="w-28 h-28 rounded-full object-cover mb-3"
+        />
+        <h2 className="text-xl font-bold">
           {firstName} {lastName}
         </h2>
-        {age && gender && (
-          <p className="text-lg text-gray-300">
-            {age}, {gender.charAt(0).toUpperCase() + gender.slice(1)}
-          </p>
+        <p className="text-gray-400 text-sm text-center">{about}</p>
+      </div>
+
+      {skills?.length > 0 && (
+        <div className="flex flex-wrap justify-center gap-2 mt-3">
+          {skills.map((s, i) => (
+            <span key={i} className="badge badge-outline">
+              {s}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-wrap justify-center gap-3 mt-5">
+        {connectionStatus === "none" && (
+          <>
+            <button
+              disabled={loading}
+              onClick={() => sendRequest("ignored")}
+              className="btn btn-error"
+            >
+              Ignore
+            </button>
+
+            <button
+              disabled={loading}
+              onClick={() => sendRequest("interested")}
+              className="btn btn-success"
+            >
+              Interested
+            </button>
+
+            <button
+              disabled={loading}
+              onClick={() => setShowPremiumModal(true)}
+              className="btn btn-warning"
+            >
+              Premium Request ₹50
+            </button>
+          </>
+        )}
+
+        {connectionStatus === "pending" && (
+          <button className="btn btn-warning cursor-not-allowed">
+            Pending
+          </button>
+        )}
+
+        {connectionStatus === "received" && (
+          <>
+            <button
+              disabled={loading}
+              onClick={rejectRequest}
+              className="btn btn-error"
+            >
+              Reject
+            </button>
+            <button
+              disabled={loading}
+              onClick={acceptRequest}
+              className="btn btn-success"
+            >
+              Accept
+            </button>
+          </>
+        )}
+
+        {connectionStatus === "connected" && (
+          <button
+            onClick={() => navigate(`/chat/${_id}`)}
+            className="btn btn-primary"
+          >
+            Chat
+          </button>
         )}
       </div>
 
-      {/* About Section */}
-      <div className="mt-6">
-        <p className="text-gray-400 text-sm leading-relaxed">
-          {about || "Passionate developer looking for exciting collaborations!"}
-        </p>
-      </div>
-
-      {/* Skills */}
-      {skills?.length > 0 && (
-        <>
-          <div className="divider text-gray-600 my-6 text-xl font-semibold">Skills</div>
-          <div className="flex flex-wrap gap-3 justify-center mb-6">
-            {skills.map((skill, index) => (
-              <span
-                key={index}
-                className="badge badge-lg badge-outline badge-primary text-purple-300 border-purple-500 py-3 px-5 text-base shadow-sm"
+      {/* 🔥 PREMIUM MODAL */}
+      {showPremiumModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+          <div className="bg-gray-900 p-6 rounded-lg w-96">
+            <h3 className="text-lg font-bold mb-2">Premium Request</h3>
+            <textarea
+              className="textarea textarea-bordered w-full"
+              placeholder="Why do you want to connect?"
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value)}
+            />
+            <div className="flex justify-end gap-2 mt-4">
+              <button
+                className="btn btn-ghost"
+                onClick={() => setShowPremiumModal(false)}
               >
-                {skill}
-              </span>
-            ))}
+                Cancel
+              </button>
+              <button
+                className="btn btn-warning"
+                disabled={loading}
+                onClick={sendPremiumRequest}
+              >
+                Pay ₹50 & Send
+              </button>
+            </div>
           </div>
-        </>
-      )}
-
-      {/* Action Buttons */}
-      <div className="flex flex-col sm:flex-row justify-center gap-4 mt-8">
-        <button
-          onClick={() => handleSendRequest("ignored", _id)}
-          disabled={loadingIgnore}
-          className={`btn btn-error btn-lg text-white flex-1 ${loadingIgnore ? "opacity-50 cursor-not-allowed" : ""}`}
-        >
-          {loadingIgnore ? (
-            <span className="loading loading-spinner loading-md text-white"></span>
-          ) : (
-            "Ignore"
-          )}
-        </button>
-        <button
-          onClick={() => handleSendRequest("interested", _id)}
-          disabled={loadingInterested}
-          className={`btn btn-success btn-lg text-white flex-1 ${loadingInterested ? "opacity-50 cursor-not-allowed" : ""}`}
-        >
-          {loadingInterested ? (
-            <span className="loading loading-spinner loading-md text-white"></span>
-          ) : (
-            "Interested"
-          )}
-        </button>
-      </div>
-
-      {/* Error Message */}
-      {actionError && (
-        <p className="text-red-400 text-sm mt-4 text-center">
-          {actionError}
-        </p>
+        </div>
       )}
     </div>
   );

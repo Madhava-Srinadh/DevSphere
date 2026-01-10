@@ -26,6 +26,88 @@ userRouter.get("/user/requests/received", userAuth, async (req, res) => {
   }
 });
 
+userRouter.get("/user/search", userAuth, async (req, res) => {
+  try {
+    const { q } = req.query;
+    const loggedInUserId = req.user._id;
+
+    if (!q) {
+      return res.status(400).json({ message: "Search query required" });
+    }
+
+    const users = await User.find({
+      _id: { $ne: loggedInUserId },
+      $or: [
+        { firstName: { $regex: q, $options: "i" } },
+        { lastName: { $regex: q, $options: "i" } },
+      ],
+    }).select("firstName lastName photoUrl about skills");
+
+    if (!users.length) return res.json({ data: [] });
+
+    const userIds = users.map((u) => u._id);
+
+    const connections = await ConnectionRequest.find({
+      $or: [
+        { fromUserId: loggedInUserId, toUserId: { $in: userIds } },
+        { fromUserId: { $in: userIds }, toUserId: loggedInUserId },
+      ],
+    });
+
+    const enrichedUsers = users.map((user) => {
+      const conn = connections.find(
+        (c) =>
+          (c.fromUserId.equals(loggedInUserId) &&
+            c.toUserId.equals(user._id)) ||
+          (c.toUserId.equals(loggedInUserId) && c.fromUserId.equals(user._id))
+      );
+
+      let connectionStatus = "none";
+      let requestId = null;
+
+      if (conn) {
+        requestId = conn._id;
+
+        if (conn.status === "accepted") {
+          connectionStatus = "connected";
+        } else if (conn.status === "ignored") {
+          connectionStatus = "ignored";
+        } else if (conn.status === "rejected") {
+          connectionStatus = "rejected";
+        } else if (
+          conn.status === "interested" &&
+          conn.fromUserId.equals(loggedInUserId)
+        ) {
+          connectionStatus = "pending";
+        } else if (
+          conn.status === "interested" &&
+          conn.toUserId.equals(loggedInUserId)
+        ) {
+          connectionStatus = "received";
+        }
+      }
+
+      return {
+        ...user.toObject(),
+        connectionStatus,
+        requestId,
+      };
+    });
+
+    // 🔥 FINAL FILTER (IMPORTANT)
+    const filteredUsers = enrichedUsers.filter(
+      (u) => !["ignored", "rejected"].includes(u.connectionStatus)
+    );
+
+    res.json({ data: filteredUsers });
+  } catch (err) {
+    console.error("Search error:", err);
+    res.status(500).json({ message: "Search failed" });
+  }
+});
+
+
+
 userRouter.get("/user/connections", userAuth, async (req, res) => {
   try {
     const loggedInUser = req.user;

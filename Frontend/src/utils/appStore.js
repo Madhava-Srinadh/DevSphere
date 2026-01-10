@@ -11,12 +11,11 @@ import {
 } from "redux-persist";
 import storage from "redux-persist/lib/storage";
 
-// Reducer imports
 import userReducer from "./userSlice";
 import feedReducer from "./feedSlice";
 import connectionReducer from "./conectionSlice";
 import requestReducer from "./requestSlice";
-import jobReducer from "./jobSlice"; // Import the new job reducer
+import jobReducer from "./jobSlice";
 
 const persistConfig = {
   key: "root",
@@ -30,7 +29,7 @@ const rootReducer = combineReducers({
   feed: feedReducer,
   connections: connectionReducer,
   requests: requestReducer,
-  jobs: jobReducer, // Add the job reducer
+  jobs: jobReducer,
 });
 
 const persistedReducer = persistReducer(persistConfig, rootReducer);

@@ -17,6 +17,7 @@ import Connections from "./components/Connections";
 import Requests from "./components/Requests";
 import Premium from "./components/Premium";
 import Chat from "./components/Chat";
+import Jobs from "./components/Jobs";
 import ProtectedRoute from "./components/ProtectedRoute"; // Your ProtectedRoute component
 
 function App() {
@@ -54,6 +55,7 @@ function App() {
                   <Route path="/requests" element={<Requests />} />
                   <Route path="/premium" element={<Premium />} />
                   <Route path="/chat/:targetUserId" element={<Chat />} />
+                  <Route path="/jobs" element={<Jobs />} />
                 </Route>
               </Route>
             </Routes>

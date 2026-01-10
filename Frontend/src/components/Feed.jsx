@@ -1,5 +1,3 @@
-// src/components/Feed.jsx
-
 import { useEffect, useState, useCallback } from "react";
 import axios from "axios";
 import { BASE_URL } from "../utils/constants";
@@ -14,14 +12,22 @@ const Feed = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
+  // pagination
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  // 🔍 SEARCH STATES
+  const [searchTerm, setSearchTerm] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+
+  // ---------------- NORMAL FEED FETCH ----------------
   const fetchUsers = useCallback(
     async (pageToFetch, isInitialLoad = false) => {
       if ((loading && !isInitialLoad) || (!hasMore && !isInitialLoad)) return;
+
       setLoading(true);
       setError(null);
 
@@ -42,14 +48,13 @@ const Feed = () => {
         setHasMore(newUsers.length === 10);
         setCurrentPage(pageToFetch);
       } catch (err) {
-        console.error("Error fetching feed:", err);
-        setError("Failed to load feed. Please try again.");
         if (axios.isAxiosError(err) && err.response?.status === 401) {
           dispatch(removeAuthUser());
           dispatch(resetFeed());
           localStorage.removeItem("authToken");
           navigate("/login");
         }
+        setError("Failed to load feed");
       } finally {
         setLoading(false);
       }
@@ -57,47 +62,94 @@ const Feed = () => {
     [loading, hasMore, dispatch, navigate]
   );
 
+  // ---------------- SEARCH API ----------------
+  const searchUsers = async (query) => {
+    if (!query.trim()) {
+      setSearchResults([]);
+      return;
+    }
+
+    setSearchLoading(true);
+    try {
+      const res = await axios.get(BASE_URL + "/user/search", {
+        params: { q: query },
+        withCredentials: true,
+      });
+
+      setSearchResults(res.data.data || []);
+    } catch (err) {
+      console.error("Search failed:", err);
+    } finally {
+      setSearchLoading(false);
+    }
+  };
+
+  // 🔁 DEBOUNCE SEARCH
   useEffect(() => {
+    const timer = setTimeout(() => {
+      if (searchTerm) searchUsers(searchTerm);
+      else setSearchResults([]);
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  // ---------------- INITIAL FEED LOAD ----------------
+  useEffect(() => {
+    if (searchTerm) return;
+
     if (feedItems.length === 0 && !loading && currentPage === 1 && hasMore) {
       fetchUsers(1, true);
     } else if (!feedItems[0] && hasMore && !loading) {
       fetchUsers(currentPage + 1);
-    } else if (feedItems.length > 0 && feedItems.length <= 1 && hasMore && !loading) {
-      fetchUsers(currentPage + 1);
     }
-  }, [feedItems, hasMore, loading, currentPage, fetchUsers]);
+  }, [feedItems, hasMore, loading, currentPage, fetchUsers, searchTerm]);
 
-  if (loading && feedItems.length === 0) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-900">
-        <span className="text-white text-lg">Loading amazing developers...</span>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-900">
-        <span className="text-red-500 text-lg">{error}</span>
-      </div>
-    );
-  }
-
-  if (feedItems.length === 0 && !hasMore && !loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-900">
-        <h1 className="text-white text-2xl">No new users found!</h1>
-      </div>
-    );
-  }
-
+  // ---------------- UI ----------------
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-900">
-      {feedItems.length > 0 ? (
-        <UserCard user={feedItems[0]} />
+    <div className="flex flex-col items-center min-h-screen bg-gray-900">
+
+      {/* 🔍 SEARCH BAR */}
+      <div className="w-full flex justify-center mt-6">
+        <input
+          type="text"
+          placeholder="Search by name..."
+          className="input input-bordered w-96"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
+      </div>
+
+      {/* ---------------- SEARCH MODE ---------------- */}
+      {searchTerm ? (
+        <div className="w-full flex flex-col items-center mt-8 gap-4">
+          {searchLoading && <p className="text-white">Searching...</p>}
+          {!searchLoading && searchResults.length === 0 && (
+            <p className="text-white">No users found</p>
+          )}
+
+          {searchResults.map((user) => (
+  <UserCard
+    key={user._id}
+    user={user}
+    isSearch
+    setSearchResults={setSearchResults}
+  />
+))}
+
+        </div>
       ) : (
-        <div className="text-white text-lg">
-          {loading ? "Fetching more users..." : "No more users to show! Check back later."}
+        /* ---------------- FEED MODE ---------------- */
+        <div className="flex items-center justify-center flex-1 w-full">
+          {loading && feedItems.length === 0 ? (
+            <span className="text-white">Loading amazing developers...</span>
+          ) : error ? (
+            <span className="text-red-500">{error}</span>
+          ) : feedItems.length > 0 ? (
+            <UserCard user={feedItems[0]} />
+          ) : (
+            <span className="text-white">No more users to show</span>
+          )}
         </div>
       )}
     </div>

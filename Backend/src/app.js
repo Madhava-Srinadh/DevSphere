@@ -4,8 +4,6 @@ const app = express();
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const http = require("http");
-const { scheduleJobs } = require("./utils/scheduler");
-
 require("dotenv").config();
 
 app.use(
@@ -23,14 +21,14 @@ app.use(
 app.use(express.json());
 app.use(cookieParser());
 
-const authRouter = require("./routes/auth");
-const profileRouter = require("./routes/profile");
-const requestRouter = require("./routes/request");
-const userRouter = require("./routes/user");
-const paymentRouter = require("./routes/payment");
+const authRouter = require("./routes/authRoute");
+const profileRouter = require("./routes/profileRoute");
+const requestRouter = require("./routes/requestRoute");
+const userRouter = require("./routes/userRoute");
+const paymentRouter = require("./routes/paymentRoute");
 const initializeSocket = require("./utils/socket");
-const chatRouter = require("./routes/chat");
-const jobRouter = require("./routes/job");
+const chatRouter = require("./routes/chatRoute");
+const jobRouter = require("./routes/jobRoute");
 
 app.use("/", authRouter);
 app.use("/", profileRouter);
@@ -46,7 +44,6 @@ initializeSocket(server);
 connectDB()
   .then(() => {
     console.log("Database connection established...");
-    scheduleJobs();
     server.listen(process.env.PORT || 7777, () => {
       console.log(
         `Server is successfully listening on port ${
@@ -54,6 +51,7 @@ connectDB()
         }...`
       );
     });
+    
   })
   .catch((err) => {
     console.error("Failed to connect to the database", err);

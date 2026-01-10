@@ -1,7 +1,7 @@
 import axios from "axios";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, useNavigate } from "react-router-dom";
-import { BASE_URL } from "../utils/constants";
+import { BASE_URL } from "../utils/constants"; // Use the same BASE_URL
 import { removeUser } from "../utils/userSlice";
 import {
   User,
@@ -20,12 +20,14 @@ const NavBar = () => {
 
   const handleLogout = async () => {
     try {
-      await axios.post(`${BASE_URL}/logout`, {}, { withCredentials: true });
+      // Remove /jobs from BASE_URL for logout endpoint
+      const authBaseUrl = BASE_URL.replace("/jobs", "");
+      await axios.post(`${authBaseUrl}/logout`, {}, { withCredentials: true });
       dispatch(removeUser());
       navigate("/login");
     } catch (err) {
-      console.error(err);
-      // Even if the backend call fails, force logout on the client
+      console.error("Error logging out:", err);
+      // Force logout on client even if backend fails
       dispatch(removeUser());
       navigate("/login");
     }
@@ -77,7 +79,7 @@ const NavBar = () => {
                   <span>Edit Profile</span>
                 </Link>
               </li>
-               <div className="divider my-1"></div>
+              <div className="divider my-1"></div>
               <li>
                 <Link to="/connections" className="flex items-center space-x-2 p-2">
                   <Users size={18} />
@@ -90,8 +92,8 @@ const NavBar = () => {
                   <span>Requests</span>
                 </Link>
               </li>
-               <div className="divider my-1"></div>
-               <li>
+              <div className="divider my-1"></div>
+              <li>
                 <Link to="/jobs" className="flex items-center space-x-2 p-2 font-semibold text-purple-300">
                   <Briefcase size={18} />
                   <span>Find Jobs</span>
@@ -131,4 +133,3 @@ const NavBar = () => {
 };
 
 export default NavBar;
-

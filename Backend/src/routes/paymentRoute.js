@@ -174,6 +174,20 @@ paymentRouter.post("/payment/webhook", async (req, res) => {
     payment.status = paymentStatus;
     payment.paymentId = razorpayPaymentId; // Save the actual Razorpay payment ID
     await payment.save();
+    if (
+      paymentStatus === "captured" &&
+      payment.notes.requestType === "PAY_REQUEST"
+    ) {
+      const ConnectionRequest = require("../models/connectionRequest");
+      console.log("Creating premium connection request from webhook");
+      await ConnectionRequest.create({
+        fromUserId: payment.userId,
+        toUserId: payment.notes.toUserId,
+        status: "interested",
+        requestType: "premium",
+        purpose: payment.notes.purpose,
+      });
+    }
 
     // If payment is captured, update the user's premium status and membership type
     if (paymentStatus === "captured") {
@@ -217,5 +231,41 @@ paymentRouter.get("/premium/verify", userAuth, async (req, res) => {
   };
   return res.json(userDetails);
 });
+
+// ---Premium Request  ───────────────────────────────────────
+paymentRouter.post("/payment/request", userAuth, async (req, res) => {
+  const { toUserId, purpose } = req.body;
+  const amount = 50;
+
+  if (!purpose || purpose.trim().length < 5) {
+    return res.status(400).json({ msg: "Purpose required" });
+  }
+
+  const order = await razorpayInstance.orders.create({
+    amount: amount * 100,
+    currency: "INR",
+    receipt: `receipt_request_${Date.now()}`,
+    notes: {
+      requestType: "PAY_REQUEST",
+      toUserId,
+      purpose,
+      userId: req.user._id.toString(),
+    },
+  });
+
+  const payment = await Payment.create({
+    userId: req.user._id,
+    orderId: order.id,
+    status: order.status,
+    amount: order.amount,
+    currency: order.currency,
+    receipt: order.receipt,
+    notes: order.notes,
+  });
+
+  res.json({ ...payment.toJSON(), keyId: process.env.RAZORPAY_KEY_ID });
+});
+
+
 
 module.exports = paymentRouter;

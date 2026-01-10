@@ -2,11 +2,13 @@ const express = require("express");
 const requestRouter = express.Router();
 const { userAuth } = require("../middlewares/auth");
 const ConnectionRequest = require("../models/connectionRequest");
+const { checkRequestLimit } = require("../middlewares/requestLimiter");
 const User = require("../models/user");
 
 requestRouter.post(
   "/request/send/:status/:toUserId",
   userAuth,
+  checkRequestLimit,
   async (req, res) => {
     try {
       const fromUserId = req.user._id;
